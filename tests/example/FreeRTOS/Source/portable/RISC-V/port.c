@@ -41,7 +41,7 @@
 
 /* Let the user override the pre-loading of the initial LR with the address of
 prvTaskExitError() in case it messes up unwinding of the stack in the
-debugger. */
+debugger. *//* 走else分支，作用：给任务栈帧预填一个返回地址，正常任务永不返回，返回了跳到prvTaskExitError，是一个死循环，防跑飞 */
 #ifdef configTASK_RETURN_ADDRESS
 	#define portTASK_RETURN_ADDRESS	configTASK_RETURN_ADDRESS
 #else
@@ -71,7 +71,7 @@ interrupt stack after the scheduler has started. */
 /*
  * Setup the timer to generate the tick interrupts.  The implementation in this
  * file is weak to allow application writers to change the timer used to
- * generate the tick interrupt.
+ * generate the tick interrupt.允许用户覆盖
  */
 void vPortSetupTimerInterrupt( void ) __attribute__(( weak ));
 
@@ -122,7 +122,7 @@ volatile uint32_t ulHartId;
         ulCurrentTimeLow = *pulTimeLow;
     } while( ulCurrentTimeHigh != *pulTimeHigh );
 
-    ullNextTime = ( uint64_t ) ulCurrentTimeHigh;
+    ullNextTime = ( uint64_t ) ulCurrentTimeHigh;				//clint方案
     ullNextTime <<= 32ULL; /* High 4-byte word is 32-bits up. */
     ullNextTime |= ( uint64_t ) ulCurrentTimeLow;
     ullNextTime += ( uint64_t ) uxTimerIncrementsForOneTick;
@@ -188,7 +188,7 @@ extern void xPortStartFirstTask( void );
 }
 /*-----------------------------------------------------------*/
 
-void vPortEndScheduler( void )
+void vPortEndScheduler( void )		//嵌入式系统调度器一旦启动就不会停止，所以留个死循环兜底。
 {
 	/* Not implemented. */
 	for( ;; );

@@ -105,7 +105,7 @@ at the top of this file. */
 .align 8
 .func
 freertos_risc_v_trap_handler:
-	addi sp, sp, -portCONTEXT_SIZE
+	addi sp, sp, -portCONTEXT_SIZE//栈指针向下移动120字节，存 30 个寄存器（x1、x5~x31）+ mstatus
 	store_x x1, 1 * portWORD_SIZE( sp )
 	store_x x5, 2 * portWORD_SIZE( sp )
 	store_x x6, 3 * portWORD_SIZE( sp )
@@ -141,12 +141,12 @@ freertos_risc_v_trap_handler:
 	portasmSAVE_ADDITIONAL_REGISTERS	/* Defined in freertos_risc_v_chip_specific_extensions.h to save any registers unique to the RISC-V implementation. */
 
 	load_x  t0, pxCurrentTCB			/* Load pxCurrentTCB. */
-	store_x  sp, 0( t0 )				/* Write sp to first TCB member. */
+	store_x  sp, 0( t0 )				/* Write sp to first TCB member. 恢复时从这里拿回栈帧*/
 
 	csrr a0, mcause
 	csrr a1, mepc
 
-test_if_asynchronous:
+test_if_asynchronous:		//判断同步异步
 	srli a2, a0, __riscv_xlen - 1		/* MSB of mcause is 1 if handing an asynchronous interrupt - shift to LSB to clear other bits. */
 	beq a2, x0, handle_synchronous		/* Branch past interrupt handing if not asynchronous. */
 	store_x a1, 0( sp )					/* Asynch so save unmodified exception return address. */
@@ -209,33 +209,33 @@ handle_asynchronous:
 #endif /* portasmHAS_MTIME */
 #endif
 
-    /* TODO: 判断是定时器中断还是其他(外部)中断 */
+    /* TODO: 判断是定时器中断还是其他(外部)中断 ，tinyriscv只有一个中断源*/
 	load_x sp, xISRStackTop				/* Switch to ISR stack before function call. */
-    call xPortClearTimerIntPending
-    jal xTaskIncrementTick
+    call xPortClearTimerIntPending		//call是伪指令的，编译器根据跳转距离的长短自动翻译
+    jal xTaskIncrementTick				//jal是真实指令，跳转±1MB
     beqz a0, processed_source		/* Don't switch context if incrementing tick didn't unblock a task. */
-    jal vTaskSwitchContext
+    jal vTaskSwitchContext				//调用c函数，找出优先级最高的那个任务，把当前任务控制块TCB的全局指针更新为新任务的TCB
 	#jal portasmHANDLE_INTERRUPT			/* Jump to the interrupt handler if there is no CLINT or if there is a CLINT and it has been determined that an external interrupt is pending. */
 	j processed_source
 
 handle_synchronous:
-	addi a1, a1, 4						/* Synchronous so updated exception return address to the instruction after the instruction that generated the exeption. */
-	store_x a1, 0( sp )					/* Save updated exception return address. */
+	addi a1, a1, 4						/* Synchronous so updated exception return address to the instruction after the instruction that generated the exeption. *///更新异常返回地址加4
+	store_x a1, 0( sp )					/* Save updated exception return address. *///保存返回地址+4到sp
 
-test_if_environment_call:
+test_if_environment_call:				//判断是否为系统调用
 	li t0, 11 							/* 11 == environment call. */
 	bne a0, t0, is_exception			/* Not an M environment call, so some other exception. */
 	load_x sp, xISRStackTop				/* Switch to ISR stack before function call. */
-	jal vTaskSwitchContext
-	j processed_source
+	jal vTaskSwitchContext				//调用C函数找到优先级最高的就绪任务，并更新pxCurrentTCB
+	j processed_source					//从新任务的栈里恢复寄存器，完成上下文切换
 
-is_exception:
+is_exception:							//不是系统调用，调式使用
 	csrr t0, mcause						/* For viewing in the debugger only. */
 	csrr t1, mepc						/* For viewing in the debugger only */
 	csrr t2, mstatus
 	j is_exception						/* No other exceptions handled yet. */
 
-as_yet_unhandled:
+as_yet_unhandled:						//未处理的中断兜底，如果发生异步中断，没有匹配上就会进入死循环卡死
 	csrr t0, mcause						/* For viewing in the debugger only. */
 	j as_yet_unhandled
 
@@ -342,7 +342,7 @@ xPortStartFirstTask:
 	.endfunc
 /*-----------------------------------------------------------*/
 
-/*
+/* caller saved，临时变量用起来更省事，caller一般不用，减少访存， callee saved 长期变量用省事，callee一般不用，减少访存 
  * Unlike other ports pxPortInitialiseStack() is written in assembly code as it
  * needs access to the portasmADDITIONAL_CONTEXT_SIZE constant.  The prototype
  * for the function is as per the other ports:

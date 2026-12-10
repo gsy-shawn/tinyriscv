@@ -8,7 +8,7 @@
     .global trap_entry
 trap_entry:
 
-    addi sp, sp, -32*REGBYTES
+    addi sp, sp, -32*REGBYTES       //存全部32个寄存器，图省事，保存现场
 
     STORE x1, 1*REGBYTES(sp)
     STORE x2, 2*REGBYTES(sp)
@@ -46,7 +46,7 @@ trap_entry:
 
     csrr a0, mcause
     csrr a1, mepc
-test_if_asynchronous:
+test_if_asynchronous:                   //判断同步异步
 	srli a2, a0, 31		                /* MSB of mcause is 1 if handing an asynchronous interrupt - shift to LSB to clear other bits. */
 	beq a2, x0, handle_synchronous		/* Branch past interrupt handing if not asynchronous. */
 
@@ -57,7 +57,7 @@ handle_synchronous:
     addi a1, a1, 4
     csrw mepc, a1
 
-asynchronous_return:
+asynchronous_return:            //恢复现场
     LOAD x1, 1*REGBYTES(sp)
     LOAD x2, 2*REGBYTES(sp)
     LOAD x3, 3*REGBYTES(sp)

@@ -16,6 +16,7 @@
 
 import os
 import sys
+import time
 
 import serial
 #import serial.tools.list_ports
@@ -58,6 +59,11 @@ FIRST_PACKET_CRC0_INDEX = 129
 FIRST_PACKET_CRC1_INDEX = 130
 OTHER_PACKET_LEN = 131
 
+# 每发送一个字节后的延迟(秒)。0 表示不延迟(原行为)。
+# 115200bps 传一个字节约 87us，默认 0.2ms 已是 2 倍余量。
+# 环境变量 FW_BYTE_DELAY 可覆盖，例如: set FW_BYTE_DELAY=0.0001
+BYTE_DELAY = float(os.environ.get('FW_BYTE_DELAY', '0.0002'))
+
 
 serial_com = serial.Serial()
 
@@ -85,11 +91,16 @@ def serial_deinit():
     if serial_com.is_open == True:
         serial_com.close()
 
-# 串口写数据
+# 串口写数据（逐字节发送，每字节后可加延迟）
 def serial_write(b):
     if serial_com.is_open == True:
-        serial_com.write(b)
-        return len(b)
+        written = 0
+        for byte in b:
+            n = serial_com.write(bytes([byte]))
+            written += n
+            if BYTE_DELAY > 0:
+                time.sleep(BYTE_DELAY)
+        return written
     else:
         return 0
 
